@@ -86,16 +86,13 @@ class RidgeRegression(Model):
         best_cost = float('inf')
         index_patience = 0
         self.cost_history = {}
-
+        m = len(dataset.y)
         for iteration in range(self.max_iter):
             y_pred = self.theta_zero + X @ self.theta
-
             error = y_pred - dataset.y
 
-            gradient = (2 / len(dataset.y)) * (X.T @ error)
-            gradient_zero = (2 / len(dataset.y)) * np.sum(error)
-
-            gradient += self.l2_penalty * self.theta
+            gradient = (1 / m) * (X.T @ error) + (self.l2_penalty / m) * self.theta
+            gradient_zero = (1 / m) * np.sum(error)
 
             self.theta = self.theta - self.alpha * gradient
             self.theta_zero = self.theta_zero - self.alpha * gradient_zero
@@ -183,28 +180,3 @@ class RidgeRegression(Model):
         return cost
 
 
-if __name__ == '__main__':
-    X = np.array([
-        [1, 2],
-        [2, 3],
-        [3, 4],
-        [4, 5]
-    ])
-
-    y = np.array([3, 5, 7, 9])
-    dataset = Dataset(X, y)
-
-    model = RidgeRegression(
-        l2_penalty=0.1,
-        alpha=0.01,
-        max_iter=1000,
-        patience=10,
-        scale=False
-    )
-
-    model.fit(dataset)
-
-    print("Predictions:", model.predict(dataset))
-    print("Score:", model.score(dataset))
-    print("Cost:", model.cost(dataset))
-   

@@ -1,7 +1,7 @@
 
 import numpy as np
-from neural_networks.losses import MeanSquaredError
-from neural_networks.optimizers import SGD
+from si.neural_networks.losses import MeanSquaredError
+from si.neural_networks.optimizers import SGD
 
 
 class NeuralNetwork:

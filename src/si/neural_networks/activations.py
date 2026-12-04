@@ -1,6 +1,5 @@
-
 from abc import ABCMeta, abstractmethod
-from neural_networks.layers import Layer
+from si.neural_networks.layers import Layer
 import numpy as np
 
 
@@ -102,8 +101,6 @@ class ActivationLayer(Layer):
         return self.input_shape()
 
 
-
-
 class ReLUActivation(ActivationLayer):
     """
     Rectified Linear Unit (ReLU) activation function.
@@ -118,9 +115,6 @@ class ReLUActivation(ActivationLayer):
     def derivative(self, input):
         """Compute the derivative of the ReLU function element-wise."""
         return np.where(input > 0, 1, 0)
-
-
-
 
 
 class SigmoidActivation(ActivationLayer):
@@ -138,9 +132,6 @@ class SigmoidActivation(ActivationLayer):
         """Compute the sigmoid derivative using its output values."""
         s = self.activation_function(input)
         return s * (1 - s)
-
-
-
 
 
 class LeakyReLUActivation(ActivationLayer):
@@ -169,9 +160,6 @@ class LeakyReLUActivation(ActivationLayer):
         return np.where(input > 0, 1, self.alpha)
 
 
-
-
-
 class TanhActivation(ActivationLayer):
     """
     Hyperbolic tangent activation function.
@@ -187,9 +175,6 @@ class TanhActivation(ActivationLayer):
         """Compute the derivative of the hyperbolic tangent function."""
         t = self.activation_function(input)
         return 1 - t**2
-
-
-
 
 
 class SoftmaxActivation(ActivationLayer):
@@ -222,9 +207,32 @@ class SoftmaxActivation(ActivationLayer):
 
     def derivative(self, input):
         """
-        Compute the element-wise Softmax derivative approximation.
+        Diagonal of the Softmax Jacobian, s * (1 - s).
 
-        Uses the diagonal expression s * (1 - s).
+        Not used in the backward propagation: each Softmax output depends on all
+        its inputs, so the element-wise product is not the correct gradient.
         """
         s = self.activation_function(input)
         return s * (1 - s)
+
+    def backward_propagation(self, output_error):
+        """
+        Propagate the error through the Softmax using its full Jacobian.
+
+        dX = p * (E - sum(E * p)), with the sum over the last axis.
+        Combined with the CategoricalCrossEntropy derivative (E = -y / p)
+        this gives p - y.
+
+        Parameters
+        ----------
+        output_error : numpy.ndarray
+            Gradient of the loss with respect to the layer output.
+
+        Returns
+        -------
+        numpy.ndarray
+            Gradient of the loss with respect to the layer input.
+        """
+        p = self.output  # saved in the forward propagation
+        dot = np.sum(output_error * p, axis=-1, keepdims=True)
+        return p * (output_error - dot)

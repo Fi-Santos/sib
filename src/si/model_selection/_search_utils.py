@@ -1,5 +1,5 @@
 import numpy as np
-from data.dataset import Dataset
+from si.data.dataset import Dataset
 
 
 def k_fold_indices(n_samples, cv=5, seed=None):

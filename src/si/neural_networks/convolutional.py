@@ -136,28 +136,30 @@ class Conv2D(Layer):
         Conv2D
             The layer itself.
         """
-        # TODO
-        # self.in_channels = self._input_shape[2]
-        #self.weights = np.random.randn(self.n_filters, self.n_filters, in_channels, self.n_filters) * sqrt(2 / (self.n_filters * self.n_filters * in_channels))
-        #self.biases = np.zeros(1, self.n_filters)
-        # one optimizer copy for the weights and one for the biases -> w_opt e b_opt
-        #self.w_opt = Optimizer(self.weights)
-        #self.b_opt = Optimizer(self.biases) 
-        raise NotImplementedError
+        k = self.kernel_size
+        in_channels = self.input_shape()[-1]
+        self.weights = np.random.randn(k, k, in_channels, self.n_filters) * np.sqrt(2 / (k * k * in_channels))
+        self.biases = np.zeros((1, self.n_filters))
+        self.w_opt = copy.deepcopy(optimizer)
+        self.b_opt = copy.deepcopy(optimizer)
+        return self
 
     def parameters(self) -> int:
         """Number of learnable parameters (weights + biases)."""
-        # TODO
-        # return 
-        raise NotImplementedError
+        k = self.kernel_size
+        in_channels = self.input_shape()[-1]
+        return k * k * in_channels * self.n_filters + self.n_filters
 
     def output_shape(self) -> tuple:
         """
         Shape of the output of one example: (out_height, out_width, n_filters).
         Hint: use self._paddings() and output_size().
         """
-        # TODO
-        raise NotImplementedError
+        h, w, _ = self.input_shape()
+        pad_h, pad_w = self._paddings()
+        out_h = output_size(h, self.kernel_size, self.stride, pad_h)
+        out_w = output_size(w, self.kernel_size, self.stride, pad_w)
+        return out_h, out_w, self.n_filters
 
     def forward_propagation(self, input: np.ndarray, training: bool) -> np.ndarray:
         """
@@ -182,8 +184,26 @@ class Conv2D(Layer):
         numpy.ndarray
             Shape (n_examples, out_height, out_width, n_filters).
         """
-        # TODO
-        raise NotImplementedError
+        # 1. save the input
+        self.input = input
+
+        # 2. pad the input with zeros
+        pad_h, pad_w = self._paddings()
+        X = np.pad(input, ((0, 0), pad_h, pad_w, (0, 0)))
+
+        # 3. extract the windows (n, oh, ow, k, k, c)
+        self.patches = extract_patches(X, self.kernel_size, self.stride)
+        n, oh, ow = self.patches.shape[:3]
+
+        # 4. reshape the windows to a 2D matrix  -> (n*oh*ow, k*k*c)
+        cols = self.patches.reshape(n * oh * ow, -1)
+
+        # 5. reshape the weights to (k * k * c, n_filters)
+        kernels = self.weights.reshape(-1, self.n_filters)   # (k*k*c, F)
+        output = cols @ kernels + self.biases                # (n*oh*ow, F)
+
+        # 6. reshape the result to (n, oh, ow, n_filters)
+        return output.reshape(n, oh, ow, self.n_filters)
 
     def backward_propagation(self, output_error: np.ndarray) -> np.ndarray:
         """
@@ -211,8 +231,41 @@ class Conv2D(Layer):
         numpy.ndarray
             dE/dX, shape (n_examples, height, width, channels).
         """
-        # TODO
-        raise NotImplementedError
+        k, s = self.kernel_size, self.stride
+        n, oh, ow = self.patches.shape[:3]
+        c = self.input.shape[-1]
+
+        # 1. reshape output_error
+        E = output_error.reshape(n * oh * ow, self.n_filters)
+
+        # 2. weights_error
+        cols = self.patches.reshape(n * oh * ow, -1)          # (n*oh*ow, k*k*c)
+        weights_error = (cols.T @ E).reshape(self.weights.shape)
+
+        # 3. bias_error
+        bias_error = np.sum(E, axis=0, keepdims=True)
+
+        # 4. windows_error
+        kernels = self.weights.reshape(-1, self.n_filters)    # (k*k*c, F)
+        windows_error = (E @ kernels.T).reshape(n, oh, ow, k, k, c)
+
+        # 5. col2im
+        pad_h, pad_w = self._paddings()
+        h, w = self.input.shape[1:3]
+        input_error = np.zeros((n, h + pad_h[0] + pad_h[1], w + pad_w[0] + pad_w[1], c))
+        for i in range(k):
+            for j in range(k):
+                input_error[:, i:i + s * oh:s, j:j + s * ow:s, :] += windows_error[:, :, :, i, j, :]
+
+        # 6. remove the padding
+        input_error = input_error[:, pad_h[0]:pad_h[0] + h, pad_w[0]:pad_w[0] + w, :]
+
+        # 7. update the parameters
+        self.weights = self.w_opt.update(self.weights, weights_error)
+        self.biases = self.b_opt.update(self.biases, bias_error)
+
+        # 8.
+        return input_error
 
 
 class Flatten(Layer):
@@ -224,42 +277,105 @@ class Flatten(Layer):
     def __init__(self, input_shape: tuple = None):
         super().__init__()
         self._input_shape = input_shape
+        self._batch_shape = None   # shape of the last input, used in the backward
 
     def parameters(self) -> int:
-        # TODO
-        raise NotImplementedError
+        return 0
 
     def output_shape(self) -> tuple:
         """(height * width * channels,)"""
-        # TODO
-        raise NotImplementedError
+        return (int(np.prod(self.input_shape())),)
 
     def forward_propagation(self, input: np.ndarray, training: bool) -> np.ndarray:
         """Reshape to (n_examples, height * width * channels)."""
-        # TODO
-        raise NotImplementedError
+        self._batch_shape = input.shape
+        return input.reshape(input.shape[0], -1)
 
     def backward_propagation(self, output_error: np.ndarray) -> np.ndarray:
         """Reshape the error back to (n_examples, height, width, channels)."""
-        # TODO
-        raise NotImplementedError
+        return output_error.reshape(self._batch_shape)
 
 
 # Exercise 19: implement the MaxPooling2D class here.
 class MaxPooling2D(Layer):
-    def __init__(self, pool_size : int = 2, stride: int = None, input_shape: tuple = None):
+    """
+    Max pooling layer. Keeps the maximum of each (pool_size x pool_size) window, per channel.
+    Inputs and outputs are 4D tensors (n_examples, height, width, channels).
+    """
+
+    def __init__(self, pool_size: int = 2, stride: int = None, input_shape: tuple = None):
+        """
+        Parameters
+        ----------
+        pool_size: int
+            The height and width of the pooling window.
+        stride: int
+            The step between two windows. By default it is equal to pool_size (no overlap).
+        input_shape: tuple
+            The shape of one example (height, width, channels). Only needed for the first layer.
+        """
+        super().__init__()
         self.pool_size = pool_size
-        self.strides = stride
-        self.input_shape = input_shape
-        #estimated parameters: none – parameters returns 0
-    def parameters(self):
+        self.stride = stride if stride is not None else pool_size
+        self._input_shape = input_shape
+
+        self.input = None
+        self.argmax = None
+
+    def parameters(self) -> int:
+        """Pooling has no learnable parameters."""
         return 0
-    def output_shape(self):
-        #((h − p) // s + 1, (w − p) // s + 1, c)
-        return None
-    def forward_propagation(self):
-        #extract the windows (as in Conv2D), keep the max of each window per channel and store the position of the max (argmax);
-        return None
-    def backward_propagation(self):
-        # the error of each output goes only to the pixel that was the maximum; the other pixels receive 0
-        return None
+
+    def output_shape(self) -> tuple:
+        """((h - p) // s + 1, (w - p) // s + 1, c)"""
+        h, w, c = self.input_shape()
+        p, s = self.pool_size, self.stride
+        return (h - p) // s + 1, (w - p) // s + 1, c
+
+    def forward_propagation(self, input: np.ndarray, training: bool) -> np.ndarray:
+        """
+        Keep the maximum of each window, per channel, and store where it was (argmax).
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape (n_examples, out_height, out_width, channels).
+        """
+        self.input = input
+        p, s = self.pool_size, self.stride
+
+        patches = extract_patches(input, p, s)
+        n, oh, ow = patches.shape[:3]
+        c = input.shape[-1]
+        flat = patches.reshape(n, oh, ow, p * p, c)
+
+        self.argmax = np.argmax(flat, axis=3)
+        return np.max(flat, axis=3)
+
+    def backward_propagation(self, output_error: np.ndarray) -> np.ndarray:
+        """
+        The error of each output goes only to the pixel that was the maximum; the other pixels receive 0.
+
+        Parameters
+        ----------
+        output_error: numpy.ndarray
+            dE/dY, shape (n_examples, out_height, out_width, channels).
+
+        Returns
+        -------
+        numpy.ndarray
+            dE/dX, shape (n_examples, height, width, channels).
+        """
+        n, oh, ow, c = output_error.shape
+        p, s = self.pool_size, self.stride
+        input_error = np.zeros(self.input.shape)
+
+        di, dj = np.unravel_index(self.argmax, (p, p))        
+
+        rows = np.arange(oh)[None, :, None, None] * s + di
+        cols = np.arange(ow)[None, None, :, None] * s + dj
+        ex = np.arange(n)[:, None, None, None]
+        ch = np.arange(c)[None, None, None, :]
+
+        np.add.at(input_error, (ex, rows, cols, ch), output_error)
+        return input_error

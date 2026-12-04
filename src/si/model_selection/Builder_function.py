@@ -1,10 +1,10 @@
 import numpy as np
-from neural_networks.neural_network import NeuralNetwork
-from neural_networks.optimizers import SGD
-from metrics.accuracy import accuracy
-from neural_networks.losses import BinaryCrossEntropy
-from neural_networks.activations import ReLUActivation, SigmoidActivation
-from neural_networks.layers import DenseLayer
+from si.neural_networks.neural_network import NeuralNetwork
+from si.neural_networks.optimizers import SGD
+from si.metrics.accuracy import accuracy
+from si.neural_networks.losses import BinaryCrossEntropy
+from si.neural_networks.activations import ReLUActivation, SigmoidActivation
+from si.neural_networks.layers import DenseLayer
 
 
 def build_network(learning_rate, n_hidden):

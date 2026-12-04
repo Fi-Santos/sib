@@ -196,28 +196,3 @@ class LogisticRegression(Model):
         return term1 + term2
     
 
-
-if __name__ == '__main__':
-    X = np.array([
-        [1, 2],
-        [2, 1],
-        [4, 5],
-        [5, 4]
-    ])
-
-    y = np.array([0, 0, 1, 1])
-    dataset = Dataset(X, y)
-
-    model = LogisticRegression(
-    l2_penalty=0.1,
-    alpha=0.1,
-    max_iter=1000,
-    patience=10,
-    scale=False
-    )
-
-    model.fit(dataset)
-
-    print("Predictions:", model.predict(dataset))
-    print("Score:", model.score(dataset))
-    print("Cost:", model.cost(dataset))

@@ -1,7 +1,7 @@
 import itertools
 import numpy as np
-from data.dataset import Dataset
-from model_selection._search_utils import k_fold_indices, cross_validate_configuration
+from si.data.dataset import Dataset
+from si.model_selection._search_utils import k_fold_indices, cross_validate_configuration
 
 
 def grid_search_cv(model, dataset: Dataset, hyperparameter_grid: dict,
